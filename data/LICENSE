@@ -1,0 +1,30 @@
+# data/ 的授權
+
+本目錄的韻表衍生自第三方來源，授權與程式碼（MIT）不同。
+
+## data/pingshui.json, data/polyphonic.json
+
+由 `scripts/build_rhyme_table.py` 從下列來源建出，屬**衍生作品**：
+
+| 來源 | 授權 |
+|---|---|
+| [維基文庫《平水韻》](https://zh.wikisource.org/wiki/平水韻) | CC BY-SA 4.0 |
+| [ohyuseong825/han_poem_utils](https://github.com/ohyuseong825/han_poem_utils) `平水韵2.txt` | MIT，Copyright (c) 2025 ohyuseong825 |
+
+CC BY-SA 4.0 具傳染性（share-alike），故**這兩個檔案及其任何衍生物一律以
+CC BY-SA 4.0 釋出**，並須保留上述出處標示。
+
+https://creativecommons.org/licenses/by-sa/4.0/
+
+## data/raw/
+
+上游原始檔的逐字快取，一併提交以確保建表可重現。各自沿用其原授權：
+
+- `wikisource_pingshui.json` — CC BY-SA 4.0
+- `han_poem_utils_pingshui.txt` — MIT
+
+## 底本
+
+《平水韻》成書於金代（約 1229 年，王文郁《新刊韻略》；一說 1252 年劉淵
+《壬子新刊禮部韻略》），本身早已進入公有領域。上述授權針對的是現代的
+轉錄、編排與彙整成果，而非韻書本文。
