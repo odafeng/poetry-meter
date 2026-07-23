@@ -280,14 +280,21 @@ def check_gu_ping(lines: list[str], template: Template) -> list[Violation]:
     return violations
 
 
-def check_three_level_ending(lines: list[str]) -> list[Violation]:
-    """三平尾（error）與三仄尾（warning）。"""
+def check_three_level_ending(lines: list[str], template: Template | None = None) -> list[Violation]:
+    """三平尾（error）與三仄尾（warning）。給了模板才能排除句腳不可能的那一種。"""
     violations = []
-    for line_no, line in enumerate(lines, 1):
+    endings = [p[-1] for p in template.lines] if template else [None] * len(lines)
+    for line_no, (line, ending) in enumerate(zip(lines, endings, strict=True), 1):
         tail = line[-3:]
         tones = [possible_tones(c) for c in tail]
         if not all(tones):
             continue  # 有字查不到，不臆測
+        # 平收句的末字必為平，不可能三仄尾；仄收句反之。不先排除，
+        # 多音的韻腳（如「鮮」平／仄兩讀）會被誤報成三仄尾。
+        if ending == "P":
+            tones[-1] = {"平"}
+        elif ending == "Z":
+            tones[-1] = {"仄"}
         if all(t == {"平"} for t in tones):
             violations.append(
                 Violation(line_no, None, "三平尾", f"末三字「{tail}」全為平聲", "error")
@@ -395,7 +402,7 @@ def validate_against(
         *check_nian(lines, exempt),
         *check_rhyme(lines, effective, allow_neighbor_rhyme),
         *check_gu_ping(lines, effective),
-        *check_three_level_ending(lines),
+        *check_three_level_ending(lines, effective),
         *check_repeated_chars(lines),
     ]
     if acrostic:

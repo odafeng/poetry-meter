@@ -64,6 +64,21 @@ def test_三仄尾為warning而非error():
     assert [(v.rule, v.severity) for v in violations] == [("三仄尾", "warning")]
 
 
+def test_平收句不得誤報三仄尾():
+    """韻腳依定義必為平聲，平收句不可能三仄尾。
+
+    「鮮」平仄兩讀，若只看實際讀音不看模板，「柳色鮮」會被誤判成三仄尾。
+    """
+    from src.templates import by_name
+
+    template = by_name("七絕・仄起首句入韻")
+    assert template is not None
+    lines = ["好雨初晴柳色鮮", "喜隨新月到窗前", "歡如春草侵階綠", "你我今生共結緣"]
+    assert check_three_level_ending(lines, template) == []
+    assert [v.rule for v in check_three_level_ending(lines)] == ["三仄尾", "三仄尾"]
+    assert validate(lines).passed
+
+
 def test_孤平為error():
     # 「春來發兩枝」：平收句中除韻腳外僅「來」一平聲
     lines = [相思[0], "日來發兩枝", *相思[2:]]
