@@ -319,6 +319,55 @@ def check_three_level_ending(lines: list[str], template: Template | None = None)
     return violations
 
 
+# 對仗用的封閉語義類。刻意取窄：只收身分明確的字。
+# 「一」（一行白鷺／一至於此）、「上」（上聯／更上一層樓）、「中」、「金」、「烏」
+# 等多義字一律不收——靜態表分不出它此處是數目、方位還是動詞，寧可不表態。
+SEMANTIC_CLASSES: dict[str, str] = {
+    **dict.fromkeys("三四五六七八九十百千萬雙", "數目"),
+    **dict.fromkeys("紅綠青黃紫朱丹碧翠緋赭黛", "顏色"),
+    **dict.fromkeys("東西南北", "方位"),
+}
+
+
+def check_parallelism(lines: list[str], template: Template) -> list[Violation]:
+    """對仗：律詩的頷聯、頸聯須對仗。只查同字相對與封閉語義類。
+
+    刻意不查詞性與語義類別是否相同。「感時花濺淚／恨別鳥驚心」中，花屬草木、
+    鳥屬鳥獸，類別不同卻是千古名對——傳統本就分工對與寬對，鄰類相對亦可。
+    詞性才是硬約束，但文言詞性流動（「春風又綠江南岸」的綠是動詞），
+    靜態字典查不準。詳見 ADR 0004。
+    """
+    if not template.form.endswith("律"):
+        return []  # 絕句不要求對仗
+    violations = []
+    for first, name in ((2, "頷聯"), (4, "頸聯")):
+        out, pair = lines[first], lines[first + 1]
+        for index, (a, b) in enumerate(zip(out, pair, strict=True)):
+            if a == b:
+                violations.append(
+                    Violation(
+                        first + 2,
+                        index + 1,
+                        "對仗",
+                        f"{name}第{index + 1}字同為「{a}」，對仗忌同字相對",
+                        "error",
+                    )
+                )
+                continue
+            ca, cb = SEMANTIC_CLASSES.get(a), SEMANTIC_CLASSES.get(b)
+            if ca and cb and ca != cb:
+                violations.append(
+                    Violation(
+                        first + 2,
+                        index + 1,
+                        "對仗",
+                        f"{name}第{index + 1}字「{a}」屬{ca}、「{b}」屬{cb}，兩類相對不工",
+                        "warning",
+                    )
+                )
+    return violations
+
+
 def check_repeated_chars(lines: list[str]) -> list[Violation]:
     """重複用字（warning）。近體詩篇幅短，同字複出通常宜避。"""
     positions: dict[str, list[tuple[int, int]]] = {}
@@ -403,6 +452,7 @@ def validate_against(
         *check_rhyme(lines, effective, allow_neighbor_rhyme),
         *check_gu_ping(lines, effective),
         *check_three_level_ending(lines, effective),
+        *check_parallelism(lines, effective),
         *check_repeated_chars(lines),
     ]
     if acrostic:

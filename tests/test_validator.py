@@ -13,6 +13,7 @@ from src.validator import (
     check_dui,
     check_gu_ping,
     check_nian,
+    check_parallelism,
     check_three_level_ending,
     resolve_variants,
     validate,
@@ -187,6 +188,57 @@ def test_藏頭字數與句數不符():
     assert len(violations) == 1
     assert violations[0].severity == "error"
     assert "不符" in violations[0].detail
+
+
+def test_對仗_律詩同字相對為error():
+    from src.templates import by_name
+
+    template = by_name("五律・仄起首句不入韻")
+    assert template is not None
+    broken = [*春望[:3], "恨時鳥驚心", *春望[4:]]  # 頷聯第2字同為「時」
+    violations = check_parallelism(broken, template)
+    assert [(v.rule, v.severity, v.line_no, v.char_pos) for v in violations] == [
+        ("對仗", "error", 4, 2)
+    ]
+
+
+def test_對仗_封閉類相對不工為warning():
+    from src.templates import by_name
+
+    template = by_name("五律・仄起首句不入韻")
+    assert template is not None
+    broken = [*春望[:5], "家書抵碧金", *春望[6:]]  # 三（數目）對碧（顏色）
+    violations = check_parallelism(broken, template)
+    assert [(v.rule, v.severity) for v in violations] == [("對仗", "warning")]
+
+
+def test_對仗_真跡不誤判():
+    """〈春望〉頷聯「花濺淚／鳥驚心」草木對鳥獸，類別不同卻是名對，不得誤判。"""
+    from src.templates import by_name
+
+    template = by_name("五律・仄起首句不入韻")
+    assert template is not None
+    assert check_parallelism(春望, template) == []
+    assert validate(春望).passed
+
+
+def test_對仗_絕句不檢查():
+    from src.templates import by_name
+
+    template = by_name("五絕・仄起首句不入韻")
+    assert template is not None
+    assert check_parallelism(登鸛雀樓, template) == []
+
+
+def test_對仗_封閉類刻意不收多義字():
+    """「一」「上」「中」「金」身分流動，靜態表分不出，故不收。"""
+    from src.validator import SEMANTIC_CLASSES
+
+    for char in "一二上下中前後金烏白":
+        assert char not in SEMANTIC_CLASSES, char
+    assert SEMANTIC_CLASSES["三"] == "數目"
+    assert SEMANTIC_CLASSES["東"] == "方位"
+    assert SEMANTIC_CLASSES["碧"] == "顏色"
 
 
 def test_體裁不明():
