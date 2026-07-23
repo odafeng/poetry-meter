@@ -6,6 +6,8 @@ import pytest
 
 from src.rhyme_table import _TABLE, is_ambiguous, lookup, possible_tones, rhyme_groups
 
+_GROUPS = {r.rhyme_group for readings in _TABLE.values() for r in readings}
+
 
 def test_單音字_東():
     (reading,) = lookup("東")
@@ -57,6 +59,14 @@ def test_韻部恰為一百零六且平仄一致():
             assert tone_of_group.setdefault(r.rhyme_group, r.tone) == r.tone
             assert r.is_entering == r.rhyme_group.startswith("入聲")
             assert (r.tone == "平") == r.rhyme_group.startswith(("上平", "下平"))
+
+
+def test_每個韻目字都屬於自己的韻部():
+    """韻目即該韻部的代表字。維基文庫的下平一先漏收「先」，靠此不變量補回。"""
+    eyes = {g: g[2:] if g.startswith(("上平", "下平")) else g[2:] for g in _GROUPS}
+    for group, eye in eyes.items():
+        char = eye.lstrip("一二三四五六七八九十")
+        assert group in rhyme_groups(char), f"{group} 的韻目「{char}」不在該韻部"
 
 
 def test_每字至少一讀且無重複韻部():

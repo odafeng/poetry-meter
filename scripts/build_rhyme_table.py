@@ -62,6 +62,9 @@ EXPECTED_GROUP_COUNT = {"上平聲": 15, "下平聲": 15, "上聲": 29, "去聲"
 MIN_GROUP_OVERLAP = 0.6
 
 GROUP_HEADER = re.compile(r"^(上平聲|下平聲|上聲|去聲|入聲)([一二三四五六七八九十]+)(.)$")
+ANNOTATION = re.compile(r"^【(.+?)】")
+# 詞＝詞林正韻擴充字，辭＝辭賦用字。出現其他標記時建表會中止，以免又被靜默誤讀。
+KNOWN_ANNOTATIONS = {"詞", "辭"}
 HAN_LINE = re.compile(r"^(.)(上平|下平|上|去|入)(\d+)[\s　]+(.+)$")
 CJK = re.compile(r"[一-鿿]")
 
@@ -136,14 +139,23 @@ def fetch(url: str, cache: Path) -> str:
     return text
 
 
-def parse_wikisource(raw: str) -> tuple[list[Group], dict[str, set[str]], dict[str, set[str]]]:
-    """Return (groups, 詩韻 char->groups, 詞韻 char->groups)."""
+def parse_wikisource(
+    raw: str,
+) -> tuple[list[Group], dict[str, set[str]], dict[str, dict[str, set[str]]]]:
+    """Return (groups, 詩韻 char->groups, {marker: char->groups}).
+
+    The page carries two kinds of annotated line, 【詞】 (105 of them) and
+    【辭】 (6). Both are parsed generically by their marker: reading only the
+    one you know about silently injects the *marker character itself* into
+    every group it labels — that is how 辭 ended up claiming seven rhyme
+    groups including 入聲二沃.
+    """
     page = json.loads(raw)["query"]["pages"]
     extract = next(iter(page.values()))["extract"]
 
     groups: list[Group] = []
     shi: dict[str, set[str]] = defaultdict(set)
-    ci: dict[str, set[str]] = defaultdict(set)
+    annotated: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     seen_per_category: dict[str, int] = defaultdict(int)
     current: Group | None = None
 
@@ -165,9 +177,9 @@ def parse_wikisource(raw: str) -> tuple[list[Group], dict[str, set[str]], dict[s
             groups.append(current)
         elif current is None:
             continue  # page title before the first header
-        elif line.startswith("【詞】"):
-            for char in CJK.findall(line[3:]):
-                ci[char].add(current.name)
+        elif marker := ANNOTATION.match(line):
+            for char in CJK.findall(line[marker.end() :]):
+                annotated[marker.group(1)][char].add(current.name)
         else:
             for char in CJK.findall(line):
                 shi[char].add(current.name)
@@ -176,7 +188,10 @@ def parse_wikisource(raw: str) -> tuple[list[Group], dict[str, set[str]], dict[s
         got = seen_per_category[category]
         if got != expected:
             raise SystemExit(f"{category} 應有 {expected} 韻部，實得 {got}——來源格式已變動")
-    return groups, dict(shi), dict(ci)
+    unexpected = set(annotated) - KNOWN_ANNOTATIONS
+    if unexpected:
+        raise SystemExit(f"出現未知的標記 {unexpected}——請確認其含義後再決定是否收錄")
+    return groups, dict(shi), {k: dict(v) for k, v in annotated.items()}
 
 
 def parse_han(
@@ -265,6 +280,15 @@ def fill_from_supplement(
         if len(distinct) == 1 and set(next(iter(distinct))) == claimed:
             for char in candidates - set(known):
                 added[char] |= claimed
+            continue
+        # Known members disagree, but what they all agree on is still safe.
+        # 采: 採 sits in 上聲十賄+去聲十一隊, 寀 only in 上聲十賄 — the shared
+        # 上聲十賄 is sound. 干: 干 in 上平十四寒 vs 幹 in 去聲十五翰 share
+        # nothing, so the class stays rejected.
+        agreed = set.intersection(*(set(g) for g in known.values()))
+        if agreed and agreed <= claimed:
+            for char in candidates - set(known):
+                added[char] |= agreed
     return dict(added)
 
 
@@ -287,7 +311,9 @@ def inherit_variants(
 def build() -> None:
     to_simplified = OpenCC("t2s")
 
-    groups, shi, ci = parse_wikisource(fetch(WIKISOURCE_URL, RAW / "wikisource_pingshui.json"))
+    groups, shi, annotated = parse_wikisource(
+        fetch(WIKISOURCE_URL, RAW / "wikisource_pingshui.json")
+    )
     han = parse_han(fetch(HAN_URL, RAW / "han_poem_utils_pingshui.txt"), groups, shi, to_simplified)
     classes = variant_classes(to_simplified)
 
@@ -302,7 +328,11 @@ def build() -> None:
                 table[char].add(name)
 
     absorb(shi, "詩韻")
-    absorb(ci, "詞韻")
+    for marker in sorted(annotated):
+        absorb(annotated[marker], f"{marker}韻")
+    # 韻目字依定義即該韻部的代表字，不是推測。維基文庫的下平一先字表從
+    # 「前千阡箋」起，漏掉了「先」本身，害得「先」在表中只剩去聲十七霰。
+    absorb({g.eye: {g.name} for g in groups}, "韻目")
     absorb(fill_from_supplement(dict(table), han, classes, to_simplified), "補")
     absorb(inherit_variants(dict(table), classes), "異體")
 
@@ -347,7 +377,7 @@ def build() -> None:
         path.write_text("{\n" + body + "\n}\n", encoding="utf-8")
 
     to_traditional = OpenCC("s2t")
-    authoritative = set(shi) | set(ci)
+    authoritative = set(shi).union(*annotated.values())
     # Filling by equivalence class also pulls in the simplified member of each
     # class (東 is known, so 东 rides along). Harmless for a traditional-only
     # workflow, but counted separately so the totals are not read as 詩韻 coverage.
