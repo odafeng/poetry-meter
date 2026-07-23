@@ -12,6 +12,11 @@ import argparse
 import sys
 from pathlib import Path
 
+# ruff 認為此檢查多餘（target 已是 py311），但本檔會被任意 python3 呼叫：
+# 這支 skill 不走虛擬環境，macOS 內建的 3.9 會在 zip(strict=) 噴難懂的 TypeError。
+if sys.version_info < (3, 11):  # noqa: UP036
+    raise SystemExit(f"需要 Python 3.11 以上，目前 {sys.version.split()[0]}（{sys.executable}）")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.acrostic import (  # noqa: E402

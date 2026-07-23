@@ -14,20 +14,25 @@ description: 生成並驗證符合平水韻格律的中文近體詩（七絕、�
 
 ## 工具
 
+兩支腳本都是純標準庫，需 Python 3.11 以上，不需要安裝任何套件、不需要虛擬環境。
+`SKILL_DIR` 即本檔所在目錄（安裝於 `~/.claude/skills/poetry-meter`）。
+
 ```bash
+SKILL_DIR=~/.claude/skills/poetry-meter
+
 # 格律檢查（有 error 回 exit 1，僅 warning 或全通過回 0）
-python scripts/check_meter.py --form 七絕 --acrostic 生日快樂 "詩句一
+python3 "$SKILL_DIR/scripts/check_meter.py" --form 七絕 --acrostic 生日快樂 "詩句一
 詩句二
 詩句三
 詩句四"
 
 # 藏頭可行性預檢（可行回 0，不可行回 1）
-python scripts/check_acrostic.py --form 七絕 生日快樂
+python3 "$SKILL_DIR/scripts/check_acrostic.py" --form 七絕 生日快樂
 ```
 
 `check_meter.py` 選項：`--form 七絕/五絕/七律/五律`（未指定時由句數字數推斷）、
 `--template` 指定格式全名、`--acrostic` 藏頭字、`--allow-neighbor-rhyme` 允許鄰韻通押。
-未給位置參數時從 stdin 讀取。
+未給位置參數時從 stdin 讀取；詩句以換行或標點分隔皆可。
 
 ## 一般詩作流程
 
